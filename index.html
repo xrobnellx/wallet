@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My Wallet</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0F1013">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0F1013; }
+  body { font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #F1F1EC; }
+  iframe { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100dvh; border: 0; margin: 0; padding: 0; display: block; background: #0F1013; }
+
+  /* Pantallas: se pueden desplazar si el teclado tapa; el centrado con margin:auto no corta el principio al desbordar */
+  #screen { color-scheme: dark; position: fixed; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; }
+  [hidden] { display: none !important; }
+  .col { width: 100%; max-width: 420px; margin: auto; padding: 22px; box-sizing: border-box; text-align: center; }
+  h1 { font-size: 23px; font-weight: 700; color: #F1F1EC; margin: 0 0 6px; }
+  .sub { font-size: 15px; color: #B7B8BD; margin: 0 0 18px; text-wrap: balance; }
+  .card { background: #18191E; color: #F1F1EC; border: 1px solid #34353C; border-radius: 14px; padding: 18px; text-align: left; }
+  .lbl { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: #B7B8BD; margin: 0 0 8px; }
+  .campo { position: relative; }
+  .campo input { width: 100%; height: 50px; box-sizing: border-box; border: 1.5px solid #34353C; border-radius: 10px; padding: 0 64px 0 12px; font: inherit; font-size: 16px; color: #F1F1EC; background: #23242A; outline: none; -webkit-text-security: disc; text-security: disc; }
+  .campo input.visible { -webkit-text-security: none; text-security: none; }
+  .campo input:focus { border-color: #C6F24E; }
+  .campo input.err, .campo input.err:focus { border-color: #FF9D74; }
+  .campo input::placeholder { color: #9C9DA3; }
+  .ver { position: absolute; top: 5px; right: 5px; height: 40px; min-width: 52px; border: 0; background: transparent; color: #C6F24E; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; border-radius: 8px; }
+  .msg { font-size: 14px; color: #FF9D74; margin: 8px 0 0; }
+  .msg:empty { display: none; }
+  .btn { display: block; width: 100%; height: 50px; box-sizing: border-box; border-radius: 10px; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 14px; border: 0; }
+  .btn.pri { background: #C6F24E; color: #15180A; }
+  .btn.pri:disabled { background: #34353C; color: #9C9DA3; cursor: default; }
+  .btn.sec { background: #23242A; color: #F1F1EC; border: 1.5px solid #34353C; margin-top: 10px; }
+  .btn.quita { background: transparent; color: #FF9D74; height: 44px; margin-top: 6px; }
+  .conf { margin-top: 10px; padding-top: 12px; border-top: 1px solid #34353C; }
+  .conf p { margin: 0 0 4px; font-size: 14px; color: #F1F1EC; }
+  .fila { display: flex; gap: 10px; }
+  .fila .btn { margin-top: 8px; }
+  .btn.rojo { background: #FF9D74; color: #15180A; }
+  .btn.gris { background: #23242A; color: #F1F1EC; border: 1.5px solid #34353C; }
+  .volver { display: inline-block; margin-top: 14px; min-height: 44px; line-height: 44px; padding: 0 16px; border: 0; background: transparent; color: #F1F1EC; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="screen" hidden></div>
+<script>
+(function () {
+  var CLAVE = 'my-wallet.appLink';
+  var screen = document.getElementById('screen'), frame = null;
+
+  // ---------- validación ----------
+  // Base (la de siempre): https, host exactamente script.google.com, sin usuario/clave/puerto y ruta /macros/…
+  function base(raw) {
+    if (!raw) return null;
+    var u;
+    try { u = new URL(raw); } catch (e) { return null; }
+    if (u.protocol !== 'https:' || u.hostname !== 'script.google.com') return null;
+    if (u.username || u.password || u.port) return null;
+    if (u.pathname.indexOf('/macros/') !== 0) return null;
+    return u;
+  }
+  // Para guardar: además la ruta termina en /exec. Lo que venga después de un # se descarta. → {href} | {error:'invalid'}
+  function estricta(raw) {
+    var u = base(String(raw || '').trim());
+    if (!u || !/\/exec$/.test(u.pathname)) return { error: 'invalid' };
+    u.hash = '';
+    return { href: u.href };
+  }
+
+  // ---------- almacenamiento (todo en try/catch; nada se escribe en consola) ----------
+  // → {estado:'none'|'valid'|'invalid'|'error', href}
+  function leerGuardado() {
+    var v;
+    try { v = window.localStorage.getItem(CLAVE); } catch (e) { return { estado: 'error' }; }
+    if (v === null || v === '') return { estado: 'none' };
+    var r = estricta(v);
+    return r.href ? { estado: 'valid', href: r.href } : { estado: 'invalid' };
+  }
+  function guardar(href) {
+    try { window.localStorage.setItem(CLAVE, href); return window.localStorage.getItem(CLAVE) === href; } catch (e) { return false; }
+  }
+  function borrar() {
+    try { window.localStorage.removeItem(CLAVE); return window.localStorage.getItem(CLAVE) === null; } catch (e) { return false; }
+  }
+
+  // ---------- navegación sin historial extra ----------
+  function irARaiz() { try { history.replaceState(null, '', './'); } catch (e) {} }
+  function enSetup() { try { return new URLSearchParams(location.search).get('setup') === '1'; } catch (e) { return false; } }
+
+  // ---------- iframe ----------
+  function quitarFrame() { if (frame) { frame.remove(); frame = null; } }
+  function abrirFrame(destino) {
+    screen.hidden = true; screen.textContent = '';
+    if (frame && frame.getAttribute('src') === destino) return;
+    quitarFrame();
+    frame = document.createElement('iframe');
+    frame.title = 'My Wallet';
+    frame.setAttribute('referrerpolicy', 'no-referrer');
+    frame.setAttribute('allow', 'clipboard-write'); // copiar número y CVV
+    frame.src = destino;
+    document.body.appendChild(frame);
+  }
+
+  // ---------- pantallas ----------
+  function el(tag, cls, texto) { var e = document.createElement(tag); if (cls) e.className = cls; if (texto !== undefined) e.textContent = texto; return e; }
+
+  // modo: 'first' | 'change'; errorInicial: texto o ''
+  function pantalla(modo, errorInicial) {
+    quitarFrame();
+    screen.textContent = ''; screen.hidden = false;
+    var col = el('div', 'col');
+    col.appendChild(el('h1', '', 'My Wallet'));
+    col.appendChild(el('p', 'sub', modo === 'change' ? 'A link is saved on this phone.' : 'Paste your app link once. It stays on this phone only.'));
+
+    var card = el('div', 'card');
+    var lbl = el('label', 'lbl', modo === 'change' ? 'New app link' : 'App link'); lbl.setAttribute('for', 'link');
+    var campo = el('div', 'campo');
+    var inp = el('input'); inp.id = 'link'; inp.type = 'text'; inp.placeholder = 'https://script.google.com/…';
+    inp.setAttribute('autocomplete', 'off'); inp.setAttribute('autocorrect', 'off'); inp.setAttribute('autocapitalize', 'off'); inp.setAttribute('spellcheck', 'false');
+    inp.setAttribute('inputmode', 'url'); inp.setAttribute('enterkeyhint', 'go'); inp.setAttribute('data-1p-ignore', ''); inp.setAttribute('data-lpignore', 'true');
+    var ver = el('button', 'ver', 'Show'); ver.type = 'button'; ver.setAttribute('aria-pressed', 'false');
+    campo.appendChild(inp); campo.appendChild(ver);
+    var err = el('div', 'msg', ''); err.setAttribute('role', 'alert');
+    var go = el('button', 'btn pri', 'Save & open'); go.type = 'button'; go.disabled = true;
+    card.appendChild(lbl); card.appendChild(campo); card.appendChild(err); card.appendChild(go);
+
+    function ponerError(t) { err.textContent = t; inp.classList.toggle('err', !!t); }
+    if (errorInicial) ponerError(errorInicial);
+
+    ver.addEventListener('click', function () {
+      var ahora = !inp.classList.contains('visible');
+      inp.classList.toggle('visible', ahora); ver.textContent = ahora ? 'Hide' : 'Show'; ver.setAttribute('aria-pressed', ahora ? 'true' : 'false');
+    });
+    inp.addEventListener('input', function () { go.disabled = inp.value.trim() === ''; ponerError(''); });
+    function enviar() {
+      if (go.disabled) return;
+      var r = estricta(inp.value);
+      if (!r.href) { ponerError("This isn't a valid app link. Copy the full link from your browser."); return; }
+      if (!guardar(r.href)) { ponerError("Couldn't save the link on this phone."); return; }
+      irARaiz(); ruta();
+    }
+    go.addEventListener('click', enviar);
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); enviar(); } });
+
+    if (modo === 'change') {
+      var abrir = el('button', 'btn sec', 'Open app in Chrome to sign in'); abrir.type = 'button';
+      abrir.addEventListener('click', function () {
+        var g = leerGuardado();
+        if (g.estado === 'valid') window.open(g.href, '_blank', 'noopener,noreferrer');
+      });
+      card.appendChild(abrir);
+      var quita = el('button', 'btn quita', 'Remove saved link'); quita.type = 'button';
+      card.appendChild(quita);
+      quita.addEventListener('click', function () {
+        quita.hidden = true;
+        var conf = el('div', 'conf');
+        var p = el('p', '', 'Remove the saved link from this phone?'); conf.appendChild(p);
+        var f = el('div', 'fila');
+        var si = el('button', 'btn rojo', 'Remove'); si.type = 'button';
+        var no = el('button', 'btn gris', 'Cancel'); no.type = 'button';
+        f.appendChild(si); f.appendChild(no); conf.appendChild(f);
+        var e2 = el('div', 'msg', ''); e2.setAttribute('role', 'alert'); conf.appendChild(e2);
+        card.appendChild(conf);
+        no.addEventListener('click', function () { conf.remove(); quita.hidden = false; });
+        si.addEventListener('click', function () {
+          if (!borrar()) { e2.textContent = "Couldn't remove the link."; return; }
+          pantalla('first', '');
+        });
+      });
+    }
+    col.appendChild(card);
+
+    if (modo === 'change') {
+      var volver = el('button', 'volver', '‹ Back to the app'); volver.type = 'button';
+      volver.addEventListener('click', function () { irARaiz(); ruta(); });
+      col.appendChild(volver);
+    }
+    screen.appendChild(col);
+    screen.scrollTop = 0;
+  }
+
+  // ---------- qué abre index.html, en este orden ----------
+  function ruta() {
+    var g = leerGuardado();
+    // a. ?setup=1
+    if (enSetup()) { pantalla(g.estado === 'valid' ? 'change' : 'first', g.estado === 'invalid' ? 'The saved link is no longer valid. Paste it again.' : ''); return; }
+    // b. lo que venga después del # se ignora y se borra de la barra: un link ajeno no puede abrir otra página dentro del marco
+    if (location.href.indexOf('#') !== -1) irARaiz();
+    // c. link guardado válido
+    if (g.estado === 'valid') { abrirFrame(g.href); return; }
+    // d. nada guardado (o inválido: se dice)
+    pantalla('first', g.estado === 'invalid' ? 'The saved link is no longer valid. Paste it again.' : '');
+  }
+
+  window.addEventListener('hashchange', ruta);
+  ruta();
+})();
+</script>
+</body>
+</html>
