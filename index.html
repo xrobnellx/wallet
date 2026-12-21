@@ -7,6 +7,10 @@
 <meta name="theme-color" content="#0F1013">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <style>
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0F1013; }
   body { font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #F1F1EC; }
@@ -16,6 +20,7 @@
   #screen { color-scheme: dark; position: fixed; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; }
   [hidden] { display: none !important; }
   .col { width: 100%; max-width: 420px; margin: auto; padding: 22px; box-sizing: border-box; text-align: center; }
+  .logo { width: 72px; height: 72px; border-radius: 24%; border: 1px solid #34353C; box-sizing: border-box; display: block; margin: 0 auto 14px; }
   h1 { font-size: 23px; font-weight: 700; color: #F1F1EC; margin: 0 0 6px; }
   .sub { font-size: 15px; color: #B7B8BD; margin: 0 0 18px; text-wrap: balance; }
   .card { background: #18191E; color: #F1F1EC; border: 1px solid #34353C; border-radius: 14px; padding: 18px; text-align: left; }
@@ -111,6 +116,8 @@
     quitarFrame();
     screen.textContent = ''; screen.hidden = false;
     var col = el('div', 'col');
+    var logo = el('img', 'logo'); logo.src = 'icon-192.png'; logo.alt = ''; logo.width = 72; logo.height = 72;
+    col.appendChild(logo);
     col.appendChild(el('h1', '', 'My Wallet'));
     col.appendChild(el('p', 'sub', modo === 'change' ? 'A link is saved on this phone.' : 'Paste your app link once. It stays on this phone only.'));
 
